@@ -29,7 +29,7 @@ export async function POST(request: Request) {
 
     if (profileError || !profile) throw profileError ?? new Error("Profile not found");
 
-    const origin = checkoutOrigin();
+    const origin = checkoutOrigin(request);
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       ...(!profile.stripe_customer_id ? { customer_creation: "always" as const } : {}),

@@ -16,7 +16,7 @@ function load(file, env, mocks = {}) {
   return mod.exports;
 }
 
-async function submit(kind, env, authenticated = true, body = {priceId: 'configured', returnUrl: 'https://attacker.example'}) {
+async function submit(kind, env, authenticated = true, body = {priceId: 'configured', returnUrl: 'https://attacker.example'}, origin = 'https://attacker.example') {
   const calls = [];
   const stripe = {checkout: {sessions: {create: async args => {
     calls.push(args); return {url: 'https://checkout.stripe.com/example'};
@@ -33,7 +33,7 @@ async function submit(kind, env, authenticated = true, body = {priceId: 'configu
   };
   const route = load(`src/app/api/${kind}/route.ts`, env, mocks);
   const response = await route.POST(new Request('https://attacker.example/api/' + kind, {
-    method: 'POST', headers: {Origin: 'https://attacker.example', Host: 'attacker.example'},
+    method: 'POST', headers: {Origin: origin, Host: 'attacker.example'},
     body: JSON.stringify(body),
   }));
   return {response, calls};
@@ -87,5 +87,23 @@ test('plan checkout selects the server price and rejects unknown or unconfigured
     const failed = await submit('checkout', env, true, {planId});
     assert.equal(failed.response.status, 400);
     assert.equal(failed.calls.length, 0);
+  }
+});
+
+test('preview checkout preserves the configured branch alias used by the browser', async () => {
+  const env = {
+    VERCEL_ENV: 'preview',
+    VERCEL_URL: 'walvr-reviewed.vercel.app',
+    VERCEL_BRANCH_URL: 'walvr-neon-branch.vercel.app',
+  };
+  const alias = 'https://walvr-neon-branch.vercel.app';
+  const deployment = 'https://walvr-reviewed.vercel.app';
+  for (const kind of ['checkout', 'topup']) {
+    for (const [origin, expected] of [[alias, alias], [deployment, deployment], ['https://untrusted.vercel.app', deployment]]) {
+      const result = await submit(kind, env, true, {priceId: 'configured'}, origin);
+      assert.equal(result.response.status, 200);
+      assert.equal(new URL(result.calls[0].success_url).origin, expected);
+      assert.equal(result.calls[0].cancel_url, expected + '/settings');
+    }
   }
 });

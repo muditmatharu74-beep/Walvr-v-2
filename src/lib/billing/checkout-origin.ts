@@ -1,10 +1,15 @@
-// Checkout returns must use trusted deployment configuration, never a client
-// Origin or Host header. Preview sessions stay on the deployment they tested.
-export function checkoutOrigin(): string {
+// A preview can be reached through either Vercel hostname. Use the browser's
+// origin only when it matches a hostname supplied by the deployment.
+export function checkoutOrigin(request: Request): string {
   if (process.env.VERCEL_ENV === "preview") {
     const hostname = process.env.VERCEL_URL;
     if (!hostname || !/^[a-z0-9-]+\.vercel\.app$/i.test(hostname)) {
       throw new Error("Preview checkout deployment URL is missing or invalid");
+    }
+    const branchHostname = process.env.VERCEL_BRANCH_URL;
+    if (branchHostname && /^[a-z0-9-]+\.vercel\.app$/i.test(branchHostname)) {
+      const branchOrigin = `https://${branchHostname}`;
+      if (request.headers.get("origin") === branchOrigin) return branchOrigin;
     }
     return `https://${hostname}`;
   }
