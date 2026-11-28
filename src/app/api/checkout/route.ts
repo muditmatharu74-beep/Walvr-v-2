@@ -1,4 +1,4 @@
-import { subscriptionPlan } from "@/lib/billing/prices";
+import { advertisedMonthlyCents, subscriptionPlan } from "@/lib/billing/prices";
 import { checkoutOrigin } from "@/lib/billing/checkout-origin";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
@@ -18,7 +18,10 @@ export async function POST(request: Request) {
     }
     const priceId = planId === undefined ? suppliedPriceId : process.env[`STRIPE_${planId.toUpperCase()}_PRICE_ID`];
 
-    if (!subscriptionPlan(priceId)) return NextResponse.json({ error: "Unknown price" }, { status: 400 });
+    const entitlement = subscriptionPlan(priceId);
+    if (!entitlement || (planId !== undefined && entitlement.plan !== planId)) {
+      return NextResponse.json({ error: "This subscription plan is unavailable." }, { status: 400 });
+    }
 
     const supabase = await createClient();
     const {
@@ -37,6 +40,17 @@ export async function POST(request: Request) {
 
     if (profileError || !profile) throw profileError ?? new Error("Profile not found");
 
+    const expectedAmount = advertisedMonthlyCents[entitlement.plan];
+    if (expectedAmount !== undefined) {
+      const price = await stripe.prices.retrieve(priceId);
+      if (!price.active || price.currency !== "usd" || price.unit_amount !== expectedAmount ||
+          price.recurring?.interval !== "month" || price.recurring.interval_count !== 1 ||
+          price.recurring.usage_type !== "licensed" || price.billing_scheme !== "per_unit") {
+        console.error("Stripe price does not match the advertised plan", { plan: entitlement.plan });
+        return NextResponse.json({ error: "This plan’s checkout price is unavailable. No payment was started." }, { status: 503 });
+      }
+    }
+
     const origin = checkoutOrigin(request);
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
@@ -52,7 +66,7 @@ export async function POST(request: Request) {
       metadata: {
         user_id: user.id,
       },
-      success_url: `${origin}/dashboard?upgraded=true`,
+      success_url: `${origin}/dashboard?upgraded=true&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/settings`,
     });
 

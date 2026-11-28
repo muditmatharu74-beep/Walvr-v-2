@@ -16,9 +16,12 @@ function load(file, env, mocks = {}) {
   return mod.exports;
 }
 
-async function submit(kind, env, authenticated = true, body = {priceId: 'configured', returnUrl: 'https://attacker.example'}, origin = 'https://attacker.example') {
+async function submit(kind, env, authenticated = true, body = {priceId: 'configured', returnUrl: 'https://attacker.example'}, origin = 'https://attacker.example', amount = 4999) {
   const calls = [];
-  const stripe = {checkout: {sessions: {create: async args => {
+  const stripe = {prices: {retrieve: async () => ({
+    active: true, currency: 'usd', unit_amount: amount, billing_scheme: 'per_unit',
+    recurring: {interval: 'month', interval_count: 1, usage_type: 'licensed'},
+  })}, checkout: {sessions: {create: async args => {
     calls.push(args); return {url: 'https://checkout.stripe.com/example'};
   }}}};
   const q = {select() {return q}, eq() {return q},
@@ -27,7 +30,8 @@ async function submit(kind, env, authenticated = true, body = {priceId: 'configu
   const mocks = {
     stripe: class {constructor() {return stripe}},
     '@/lib/supabase/server': {createClient: async () => db},
-    '@/lib/billing/prices': {subscriptionPlan: id => id ? ({plan: 'pro', credits: 3000}) : undefined, topupCredits: () => 500},
+    '@/lib/billing/prices': {subscriptionPlan: id => id ? ({plan: id === 'server_business' ? 'business' : 'studio'}) : undefined,
+      advertisedMonthlyCents: {business: 4999}, topupCredits: () => 500},
     '@/lib/billing/checkout-origin': load('src/lib/billing/checkout-origin.ts', env),
     'next/server': {NextResponse: {json: (body, init) => Response.json(body, init)}},
   };
@@ -44,7 +48,7 @@ test('subscriptions and top-ups return to the preview deployment, ignoring clien
     const result = await submit(kind, {VERCEL_ENV: 'preview', VERCEL_URL: 'walvr-reviewed.vercel.app',
       NEXT_PUBLIC_APP_URL: 'https://main.example'});
     assert.equal(result.response.status, 200);
-    assert.equal(result.calls[0].success_url, `https://walvr-reviewed.vercel.app/dashboard?${kind === 'checkout' ? 'upgraded=true' : 'topup=success'}`);
+    assert.equal(result.calls[0].success_url, `https://walvr-reviewed.vercel.app/dashboard?${kind === 'checkout' ? 'upgraded=true&session_id={CHECKOUT_SESSION_ID}' : 'topup=success'}`);
     assert.equal(result.calls[0].cancel_url, 'https://walvr-reviewed.vercel.app/settings');
   }
 });
@@ -106,4 +110,11 @@ test('preview checkout preserves the configured branch alias used by the browser
       assert.equal(result.calls[0].cancel_url, expected + '/settings');
     }
   }
+});
+
+test('a Business price mapped to the Pro amount cannot open checkout', async () => {
+  const env = {VERCEL_ENV: 'preview', VERCEL_URL: 'walvr-reviewed.vercel.app', STRIPE_BUSINESS_PRICE_ID: 'server_business'};
+  const result = await submit('checkout', env, true, {planId: 'business'}, 'https://walvr-reviewed.vercel.app', 1999);
+  assert.equal(result.response.status, 503);
+  assert.equal(result.calls.length, 0);
 });

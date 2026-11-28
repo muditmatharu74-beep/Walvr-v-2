@@ -15,6 +15,7 @@ export default function DashboardPage() {
   const [videosLoaded, setVideosLoaded] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [deleteError, setDeleteError] = useState("");
+  const [checkoutStatus, setCheckoutStatus] = useState("");
 
   const loadVideos = useCallback(async (userId: string) => {
     const supabase = createClient();
@@ -97,6 +98,44 @@ export default function DashboardPage() {
 
   }, [user, loadVideos, loadProfile, checkRenders]);
 
+  useEffect(() => {
+    if (!user) return;
+    const url = new URL(window.location.href);
+    const sessionId = url.searchParams.get("session_id");
+    if (!sessionId || url.searchParams.get("upgraded") !== "true") return;
+    const controller = new AbortController();
+    setCheckoutStatus("Confirming your subscription…");
+
+    async function confirm() {
+      try {
+        const response = await fetch("/api/checkout/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId }),
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
+        });
+        const result = await response.json();
+        if (controller.signal.aborted) return;
+        if (result.status !== "confirmed") {
+          setCheckoutStatus(response.status === 202
+            ? "Stripe is still processing your payment. Your plan will refresh when it clears."
+            : "Your subscription could not be confirmed yet. Refresh to try again.");
+          return;
+        }
+        await loadProfile(user.id);
+        if (controller.signal.aborted) return;
+        setCheckoutStatus("Subscription confirmed.");
+        url.searchParams.delete("session_id");
+        url.searchParams.delete("upgraded");
+        window.history.replaceState(null, "", url);
+      } catch {
+        if (!controller.signal.aborted) setCheckoutStatus("Your subscription could not be confirmed yet. Refresh to try again.");
+      }
+    }
+    void confirm();
+    return () => controller.abort();
+  }, [user, loadProfile]);
+
   const plan = profile?.plan ?? "free";
   const planColor = plan === "free" ? "#888" : "#c8102e";
 
@@ -116,6 +155,8 @@ export default function DashboardPage() {
       position: "relative",
       overflow: "hidden",
     }}>
+
+      {checkoutStatus && <p role="status" style={{ position: "relative", zIndex: 1, margin: "1rem auto", maxWidth: 1100, padding: "0 1rem" }}>{checkoutStatus}</p>}
 
       <style>{`
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
