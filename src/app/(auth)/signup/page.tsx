@@ -11,19 +11,26 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [confirmationRequired, setConfirmationRequired] = useState(false);
   const [agreed, setAgreed] = useState(false);
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
+    if (!agreed) return;
     setLoading(true);
     setError("");
     const supabase = createClient();
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
     });
     if (error) { setError(error.message); setLoading(false); return; }
+    if (!data.session) {
+      setConfirmationRequired(true);
+      setLoading(false);
+      return;
+    }
     router.push("/dashboard");
   }
 
@@ -103,6 +110,10 @@ export default function SignupPage() {
               />
             </div>
 
+            {confirmationRequired && (
+              <p role="status">Check your email for the confirmation link, then open it to finish creating your account.</p>
+            )}
+
             {error && (
               <p style={{ color: "#c8102e", fontSize: "0.8rem", letterSpacing: "0.05em" }}>{error}</p>
             )}
@@ -124,7 +135,7 @@ export default function SignupPage() {
             </div>
             <button
               type="submit"
-              disabled={loading || !agreed}
+              disabled={loading || !agreed || confirmationRequired}
               style={{ padding: "1rem", background: "#8b0014", color: "#f5f0eb", border: "1px solid rgba(200,16,46,0.6)", fontSize: "0.8rem", letterSpacing: "0.2em", textTransform: "uppercase", cursor: loading ? "not-allowed" : "pointer", opacity: loading ? 0.6 : 1, fontFamily: "'Georgia', serif", marginTop: "0.5rem" }}
             >
               {loading ? "Creating Account..." : "Create Account →"}
