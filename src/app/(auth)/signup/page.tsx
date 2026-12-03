@@ -16,22 +16,27 @@ export default function SignupPage() {
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
-    if (!agreed) return;
+    if (!agreed || loading || confirmationRequired) return;
     setLoading(true);
     setError("");
-    const supabase = createClient();
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
-    });
-    if (error) { setError(error.message); setLoading(false); return; }
-    if (!data.session) {
-      setConfirmationRequired(true);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      });
+      if (error) { setError(error.message); return; }
+      if (!data.session) {
+        setConfirmationRequired(true);
+        return;
+      }
+      router.push("/dashboard");
+    } catch {
+      setError("Couldn’t create your account right now. Please try again.");
+    } finally {
       setLoading(false);
-      return;
     }
-    router.push("/dashboard");
   }
 
   return (
@@ -86,9 +91,12 @@ export default function SignupPage() {
 
           <form onSubmit={handleSignup} style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
             <div>
-              <label style={{ fontSize: "0.65rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,240,235,0.35)", display: "block", marginBottom: "0.6rem" }}>Email</label>
+              <label htmlFor="signup-email" style={{ fontSize: "0.65rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,240,235,0.35)", display: "block", marginBottom: "0.6rem" }}>Email</label>
               <input
+                id="signup-email"
                 type="email"
+                autoComplete="email"
+                readOnly={confirmationRequired}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -98,9 +106,12 @@ export default function SignupPage() {
             </div>
 
             <div>
-              <label style={{ fontSize: "0.65rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,240,235,0.35)", display: "block", marginBottom: "0.6rem" }}>Password</label>
+              <label htmlFor="signup-password" style={{ fontSize: "0.65rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,240,235,0.35)", display: "block", marginBottom: "0.6rem" }}>Password</label>
               <input
+                id="signup-password"
                 type="password"
+                autoComplete="new-password"
+                readOnly={confirmationRequired}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -111,11 +122,11 @@ export default function SignupPage() {
             </div>
 
             {confirmationRequired && (
-              <p role="status">Check your email for the confirmation link, then open it to finish creating your account.</p>
+              <p role="status">Check your email for the confirmation link and open it in this browser to finish creating your account.</p>
             )}
 
             {error && (
-              <p style={{ color: "#c8102e", fontSize: "0.8rem", letterSpacing: "0.05em" }}>{error}</p>
+              <p role="alert" style={{ color: "#c8102e", fontSize: "0.8rem", letterSpacing: "0.05em" }}>{error}</p>
             )}
 
             <div style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem" }}>
