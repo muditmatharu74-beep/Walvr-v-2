@@ -11,12 +11,12 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [confirmationRequired, setConfirmationRequired] = useState(false);
+  const [showNextSteps, setShowNextSteps] = useState(false);
   const [agreed, setAgreed] = useState(false);
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
-    if (!agreed || loading || confirmationRequired) return;
+    if (!agreed || loading || showNextSteps) return;
     setLoading(true);
     setError("");
     try {
@@ -26,9 +26,18 @@ export default function SignupPage() {
         password,
         options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
       });
-      if (error) { setError(error.message); return; }
+      if (error) {
+        if (error.code === "user_already_exists" || error.code === "email_exists") {
+          setShowNextSteps(true);
+        } else {
+          setError(error.message);
+        }
+        return;
+      }
+      // A no-session response can also represent an existing account.
+      // Don't claim that an email was sent or disclose which case this is.
       if (!data.session) {
-        setConfirmationRequired(true);
+        setShowNextSteps(true);
         return;
       }
       router.push("/dashboard");
@@ -96,7 +105,7 @@ export default function SignupPage() {
                 id="signup-email"
                 type="email"
                 autoComplete="email"
-                readOnly={confirmationRequired}
+                readOnly={showNextSteps}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -111,7 +120,7 @@ export default function SignupPage() {
                 id="signup-password"
                 type="password"
                 autoComplete="new-password"
-                readOnly={confirmationRequired}
+                readOnly={showNextSteps}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -121,8 +130,18 @@ export default function SignupPage() {
               />
             </div>
 
-            {confirmationRequired && (
-              <p role="status">Check your email for the confirmation link and open it in this browser to finish creating your account.</p>
+            {showNextSteps && (
+              <div className="space-y-3 rounded-md border border-[#c8102e]/40 p-4">
+                <p role="status">
+                  If you receive a confirmation email, open the link in this browser.
+                </p>
+                <p>
+                  Already have an account?{" "}
+                  <Link className="underline" href="/login">Sign in</Link>
+                  {" or "}
+                  <Link className="underline" href="/forgot-password">reset your password</Link>.
+                </p>
+              </div>
             )}
 
             {error && (
@@ -146,17 +165,17 @@ export default function SignupPage() {
             </div>
             <button
               type="submit"
-              disabled={loading || !agreed || confirmationRequired}
+              disabled={loading || !agreed || showNextSteps}
               style={{ padding: "1rem", background: "#8b0014", color: "#f5f0eb", border: "1px solid rgba(200,16,46,0.6)", fontSize: "0.8rem", letterSpacing: "0.2em", textTransform: "uppercase", cursor: loading ? "not-allowed" : "pointer", opacity: loading ? 0.6 : 1, fontFamily: "'Georgia', serif", marginTop: "0.5rem" }}
             >
               {loading ? "Creating Account..." : "Create Account →"}
             </button>
           </form>
 
-          <p style={{ marginTop: "2rem", fontSize: "0.8rem", color: "rgba(245,240,235,0.3)", textAlign: "center" }}>
+          {!showNextSteps && <p style={{ marginTop: "2rem", fontSize: "0.8rem", color: "rgba(245,240,235,0.3)", textAlign: "center" }}>
             Already have an account?{" "}
             <Link href="/login" style={{ color: "#c8102e", textDecoration: "none" }}>Sign in</Link>
-          </p>
+          </p>}
 
         </div>
       </div>
