@@ -16,16 +16,21 @@ function load(file, env, mocks = {}) {
   return mod.exports;
 }
 
-async function submit(kind, env, authenticated = true, body = {priceId: 'configured', returnUrl: 'https://attacker.example'}, origin = 'https://attacker.example', amount = 4999) {
+async function submit(kind, env, authenticated = true, body = {priceId: 'configured', returnUrl: 'https://attacker.example'}, origin = 'https://attacker.example', amount = 4999, billing = {}) {
   const calls = [];
-  const stripe = {prices: {retrieve: async () => ({
+  const lookups = [];
+  const stripe = {subscriptions: {list: async args => {
+    lookups.push(args);
+    if (billing.lookupError) throw new Error('Stripe unavailable');
+    return {data: (billing.statuses ?? []).map(status => ({status})), has_more: billing.hasMore ?? false};
+  }}, prices: {retrieve: async () => ({
     active: true, currency: 'usd', unit_amount: amount, billing_scheme: 'per_unit',
     recurring: {interval: 'month', interval_count: 1, usage_type: 'licensed'},
   })}, checkout: {sessions: {create: async args => {
     calls.push(args); return {url: 'https://checkout.stripe.com/example'};
   }}}};
   const q = {select() {return q}, eq() {return q},
-    single: async () => ({data: {stripe_customer_id: null}, error: null})};
+    single: async () => ({data: {plan: 'free', stripe_customer_id: null, stripe_subscription_id: null, ...billing.profile}, error: null})};
   const db = {auth: {getUser: async () => ({data: {user: authenticated ? {id: 'owner'} : null}})}, from: () => q};
   const mocks = {
     stripe: class {constructor() {return stripe}},
@@ -40,7 +45,7 @@ async function submit(kind, env, authenticated = true, body = {priceId: 'configu
     method: 'POST', headers: {Origin: origin, Host: 'attacker.example'},
     body: JSON.stringify(body),
   }));
-  return {response, calls};
+  return {response, calls, lookups};
 }
 
 test('subscriptions and top-ups return to the preview deployment, ignoring client return URLs', async () => {
@@ -117,4 +122,44 @@ test('a Business price mapped to the Pro amount cannot open checkout', async () 
   const result = await submit('checkout', env, true, {planId: 'business'}, 'https://walvr-reviewed.vercel.app', 1999);
   assert.equal(result.response.status, 503);
   assert.equal(result.calls.length, 0);
+});
+
+const businessPreview = {
+  VERCEL_ENV: 'preview',
+  VERCEL_URL: 'walvr-reviewed.vercel.app',
+  STRIPE_BUSINESS_PRICE_ID: 'server_business',
+};
+
+function tryBusiness(billing) {
+  return submit('checkout', businessPreview, true, {planId: 'business'}, 'https://walvr-reviewed.vercel.app', 4999, billing);
+}
+
+test('an existing Pro plan or linked subscription cannot start a second subscription', async () => {
+  for (const profile of [{plan:'pro'}, {stripe_subscription_id:'sub_existing'}]) {
+    const result = await tryBusiness({profile});
+    assert.equal(result.response.status, 409);
+    assert.match((await result.response.json()).error, /No new payment was started/);
+    assert.equal(result.calls.length, 0);
+  }
+});
+
+test('Stripe subscriptions block checkout while an account profile still says Free', async () => {
+  for (const status of ['active', 'trialing', 'incomplete', 'past_due', 'unpaid', 'paused']) {
+    const result = await tryBusiness({profile: {stripe_customer_id:'cus_existing'}, statuses: [status]});
+    assert.equal(result.response.status, 409);
+    assert.equal(result.calls.length, 0);
+    assert.deepEqual(result.lookups.map(x => x.customer), ['cus_existing']);
+  }
+});
+
+test('top-up-only customers can subscribe, but unclear Stripe status fails closed', async () => {
+  const profile = {stripe_customer_id:'cus_topups'};
+  const allowed = await tryBusiness({profile, statuses: ['canceled', 'incomplete_expired']});
+  assert.equal(allowed.response.status, 200);
+  assert.equal(allowed.calls[0].customer, 'cus_topups');
+  for (const flags of [{hasMore: true}, {lookupError: true}]) {
+    const blocked = await tryBusiness({profile, ...flags});
+    assert.ok([500, 503].includes(blocked.response.status));
+    assert.equal(blocked.calls.length, 0);
+  }
 });

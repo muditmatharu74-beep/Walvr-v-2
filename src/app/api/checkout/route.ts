@@ -34,11 +34,35 @@ export async function POST(request: Request) {
 
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("stripe_customer_id")
+      .select("plan, stripe_customer_id, stripe_subscription_id")
       .eq("id", user.id)
       .single();
 
     if (profileError || !profile) throw profileError ?? new Error("Profile not found");
+
+    // This endpoint starts a new subscription. A plan change must update the
+    // existing Stripe subscription instead of starting a second one.
+    const existingSubscription = () => NextResponse.json({
+      error: "Your account already has a subscription. Changing plans here is not available yet. No new payment was started.",
+    }, { status: 409 });
+    if (profile.stripe_subscription_id || (profile.plan && profile.plan !== "free")) {
+      return existingSubscription();
+    }
+    if (profile.stripe_customer_id) {
+      // Stripe can already have a subscription while the profile update is
+      // still pending. A customer created for credit top-ups alone is OK.
+      const subscriptions = await stripe.subscriptions.list({
+        customer: profile.stripe_customer_id, status: "all", limit: 100,
+      });
+      if (subscriptions.data.some(({ status }) => status !== "canceled" && status !== "incomplete_expired")) {
+        return existingSubscription();
+      }
+      if (subscriptions.has_more) {
+        return NextResponse.json({
+          error: "We couldn't verify your subscription status. No new payment was started.",
+        }, { status: 503 });
+      }
+    }
 
     const expectedAmount = advertisedMonthlyCents[entitlement.plan];
     if (expectedAmount !== undefined) {
