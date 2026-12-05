@@ -11,20 +11,41 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showNextSteps, setShowNextSteps] = useState(false);
   const [agreed, setAgreed] = useState(false);
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
+    if (!agreed || loading || showNextSteps) return;
     setLoading(true);
     setError("");
-    const supabase = createClient();
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
-    });
-    if (error) { setError(error.message); setLoading(false); return; }
-    router.push("/dashboard");
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      });
+      if (error) {
+        if (error.code === "user_already_exists" || error.code === "email_exists") {
+          setShowNextSteps(true);
+        } else {
+          setError(error.message);
+        }
+        return;
+      }
+      // A no-session response can also represent an existing account.
+      // Don't claim that an email was sent or disclose which case this is.
+      if (!data.session) {
+        setShowNextSteps(true);
+        return;
+      }
+      router.push("/dashboard");
+    } catch {
+      setError("Couldn’t create your account right now. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -79,9 +100,12 @@ export default function SignupPage() {
 
           <form onSubmit={handleSignup} style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
             <div>
-              <label style={{ fontSize: "0.65rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,240,235,0.35)", display: "block", marginBottom: "0.6rem" }}>Email</label>
+              <label htmlFor="signup-email" style={{ fontSize: "0.65rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,240,235,0.35)", display: "block", marginBottom: "0.6rem" }}>Email</label>
               <input
+                id="signup-email"
                 type="email"
+                autoComplete="email"
+                readOnly={showNextSteps}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -91,9 +115,12 @@ export default function SignupPage() {
             </div>
 
             <div>
-              <label style={{ fontSize: "0.65rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,240,235,0.35)", display: "block", marginBottom: "0.6rem" }}>Password</label>
+              <label htmlFor="signup-password" style={{ fontSize: "0.65rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,240,235,0.35)", display: "block", marginBottom: "0.6rem" }}>Password</label>
               <input
+                id="signup-password"
                 type="password"
+                autoComplete="new-password"
+                readOnly={showNextSteps}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -103,8 +130,22 @@ export default function SignupPage() {
               />
             </div>
 
+            {showNextSteps && (
+              <div className="space-y-3 rounded-md border border-[#c8102e]/40 p-4">
+                <p role="status">
+                  If you receive a confirmation email, open the link in this browser.
+                </p>
+                <p>
+                  Already have an account?{" "}
+                  <Link className="underline" href="/login">Sign in</Link>
+                  {" or "}
+                  <Link className="underline" href="/forgot-password">reset your password</Link>.
+                </p>
+              </div>
+            )}
+
             {error && (
-              <p style={{ color: "#c8102e", fontSize: "0.8rem", letterSpacing: "0.05em" }}>{error}</p>
+              <p role="alert" style={{ color: "#c8102e", fontSize: "0.8rem", letterSpacing: "0.05em" }}>{error}</p>
             )}
 
             <div style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem" }}>
@@ -124,17 +165,17 @@ export default function SignupPage() {
             </div>
             <button
               type="submit"
-              disabled={loading || !agreed}
+              disabled={loading || !agreed || showNextSteps}
               style={{ padding: "1rem", background: "#8b0014", color: "#f5f0eb", border: "1px solid rgba(200,16,46,0.6)", fontSize: "0.8rem", letterSpacing: "0.2em", textTransform: "uppercase", cursor: loading ? "not-allowed" : "pointer", opacity: loading ? 0.6 : 1, fontFamily: "'Georgia', serif", marginTop: "0.5rem" }}
             >
               {loading ? "Creating Account..." : "Create Account →"}
             </button>
           </form>
 
-          <p style={{ marginTop: "2rem", fontSize: "0.8rem", color: "rgba(245,240,235,0.3)", textAlign: "center" }}>
+          {!showNextSteps && <p style={{ marginTop: "2rem", fontSize: "0.8rem", color: "rgba(245,240,235,0.3)", textAlign: "center" }}>
             Already have an account?{" "}
             <Link href="/login" style={{ color: "#c8102e", textDecoration: "none" }}>Sign in</Link>
-          </p>
+          </p>}
 
         </div>
       </div>

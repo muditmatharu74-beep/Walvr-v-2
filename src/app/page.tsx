@@ -119,7 +119,7 @@ export default function HomePage() {
             Your music.<br />Your video.<br /><span style={{ color: "#c8102e" }}>Automatically.</span>
           </h1>
           <p style={{ fontSize: "1.05rem", lineHeight: "1.75", color: "rgba(245,240,235,0.5)", marginBottom: "3rem", maxWidth: "400px" }}>
-            Upload a song. Get back a 4K lyric video ready to post on Reels, TikTok, and YouTube. AI handles everything.
+            Upload a song. Get back a vertical lyric video ready to post on Reels, TikTok, and YouTube. AI handles everything.
           </p>
           <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
             <Link href="/get-started" style={{ padding: "1rem 2.5rem", background: "#8b0014", color: "#f5f0eb", textDecoration: "none", fontSize: "0.8rem", letterSpacing: "0.18em", textTransform: "uppercase", border: "1px solid #c8102e", display: "inline-block" }}>Get Started</Link>
@@ -136,7 +136,7 @@ export default function HomePage() {
           {[
             { num: "01", title: "Upload Your Song", desc: "Drop an MP3 or MP4. We accept any format.", delay: "reveal-delay-2", bg: "rgba(139,0,20,0.06)" },
             { num: "02", title: "AI Does Everything", desc: "Beat detection, mood analysis, clip selection, lyric sync. All automatic.", delay: "reveal-delay-3", bg: "rgba(100,0,30,0.08)" },
-            { num: "03", title: "Download & Post", desc: "Get a 4K video ready for Reels, TikTok, and YouTube Shorts.", delay: "reveal-delay-4", bg: "rgba(60,0,40,0.1)" },
+            { num: "03", title: "Download & Post", desc: "Your vertical MP4 is ready for Reels, TikTok, and YouTube Shorts.", delay: "reveal-delay-4", bg: "rgba(60,0,40,0.1)" },
           ].map((f, i) => (
             <div key={i} className={`reveal ${f.delay}`} style={{ padding: "3rem 2rem", borderRight: i < 2 ? "1px solid rgba(139,0,20,0.15)" : "none", background: f.bg, transition: "background 0.3s, opacity 0.8s ease, transform 0.8s ease" }}
               onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(139,0,20,0.15)")}
@@ -159,7 +159,7 @@ export default function HomePage() {
             { title: "AI Beat Detection", desc: "Every cut lands on a beat. Every time. Automatic.", delay: "reveal-delay-1", bg: "rgba(139,0,20,0.06)" },
             { title: "Word-by-Word Captions", desc: "Real lyrics synced to the millisecond. 5 caption styles.", delay: "reveal-delay-2", bg: "rgba(110,0,25,0.07)" },
             { title: "6 Templates", desc: "Proven viral formats. More added every month for Business users.", delay: "reveal-delay-3", bg: "rgba(80,0,35,0.08)" },
-            { title: "4K Export", desc: "Download at full resolution ready to post anywhere.", delay: "reveal-delay-4", bg: "rgba(60,0,40,0.09)" },
+            { title: "Vertical MP4 Export", desc: "Download a vertical video ready for Reels, TikTok, and YouTube Shorts.", delay: "reveal-delay-4", bg: "rgba(60,0,40,0.09)" },
             { title: "Mood Matching", desc: "AI picks clips that match your song's energy and vibe.", delay: "reveal-delay-2", bg: "rgba(100,0,30,0.07)" },
             { title: "No Editing Required", desc: "Upload. Pick a template. Download. Done.", delay: "reveal-delay-3", bg: "rgba(139,0,20,0.06)" },
           ].map((f, i) => (
@@ -183,9 +183,9 @@ export default function HomePage() {
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "1px", maxWidth: "900px", margin: "0 auto", background: "rgba(139,0,20,0.08)" }}>
           {[
-            { name: "Starter", price: "$9", features: ["10 videos/month", "No watermark", "1080p export", "3 templates"], featured: false, delay: "reveal-delay-2", bg: "rgba(139,0,20,0.05)" },
-            { name: "Pro", price: "$19", features: ["Unlimited videos", "No watermark", "1080p export", "All templates", "Priority support"], featured: true, delay: "reveal-delay-3", bg: "rgba(139,0,20,0.15)" },
-            { name: "Business", price: "$49", features: ["Unlimited videos", "No watermark", "4K export", "All templates", "New templates monthly"], featured: false, delay: "reveal-delay-4", bg: "rgba(80,0,40,0.08)" },
+            { name: "Starter", price: "$9", features: ["1,500 credits/month", "15 basic or 7 standard/neon videos", "No watermark", "1080p export", "3 templates"], featured: false, delay: "reveal-delay-2", bg: "rgba(139,0,20,0.05)" },
+            { name: "Pro", price: "$19.99", features: ["3,000 credits/month", "30 basic or 15 standard/neon videos", "No watermark", "1080p export", "All templates", "Priority support"], featured: true, delay: "reveal-delay-3", bg: "rgba(139,0,20,0.15)" },
+            { name: "Business", price: "$49.99", features: ["8,000 credits/month", "22 videos at 350 credits each", "No watermark", "Vertical MP4 export", "All templates", "New templates monthly"], featured: false, delay: "reveal-delay-4", bg: "rgba(80,0,40,0.08)" },
           ].map((plan, i) => (
             <div key={i} className={`reveal ${plan.delay}`} style={{ padding: "3rem 2rem", background: plan.bg, position: "relative", outline: plan.featured ? "1px solid rgba(200,16,46,0.4)" : "none", transition: "opacity 0.8s ease, transform 0.8s ease" }}>
               {plan.featured && (
