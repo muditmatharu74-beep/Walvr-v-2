@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { MAX_UPLOAD_BYTES, AUDIO_EXTENSIONS } from "@/lib/rendering/upload";
+import { audioExtension, audioUploadError } from "@/lib/rendering/upload";
 import { submitAndConfirm, SubmissionUnconfirmedError } from "@/lib/rendering/submission-response";
 import { makeClipFile } from "@/lib/rendering/clip-audio";
 import { useRouter } from "next/navigation";
@@ -84,19 +84,24 @@ export default function UploadPage() {
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
-    const extension = f.name.split(".").pop()?.toLowerCase() ?? "";
-    if (!AUDIO_EXTENSIONS.includes(extension) || f.size > MAX_UPLOAD_BYTES || f.size === 0) {
-      setFile(null);
-      setError("Choose an MP3, MP4, WAV, or M4A file up to 25 MB.");
-      return;
-    }
-    setError("");
-    setFile(f);
+    const problem = audioUploadError(f);
+    // The File lives in state; clear the picker so choosing the same file again fires onChange.
+    e.currentTarget.value = "";
+    setFile(problem ? null : f);
+    setError(problem ?? "");
   }
 
   function handleUploadNext(e: React.FormEvent) {
     e.preventDefault();
-    if (!file || !title) return;
+    if (!file) {
+      if (!error) setError("Choose an audio file before continuing.");
+      return;
+    }
+    if (!title.trim() || title.trim().length > 300 || artist.length > 300) {
+      setError("Enter a title of 1–300 characters and an artist name up to 300 characters.");
+      return;
+    }
+    setError("");
     setStep("template");
   }
 
@@ -106,9 +111,9 @@ export default function UploadPage() {
       setError("Enter a title of 1–300 characters and an artist name up to 300 characters.");
       return;
     }
-    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-    if (!AUDIO_EXTENSIONS.includes(extension) || file.size === 0 || file.size > MAX_UPLOAD_BYTES) {
-      setError("Choose an MP3, MP4, WAV, or M4A file up to 25 MB.");
+    const problem = audioUploadError(file);
+    if (problem) {
+      setError(problem);
       return;
     }
     const required = creditCost(userPlan, selectedTemplate.background_type, selectedCaption);
@@ -130,8 +135,10 @@ export default function UploadPage() {
         startMs: clipStart.trim() ? Math.round(Number(clipStart) * 1000) : NaN,
         endMs: clipEnd.trim() ? Math.round(Number(clipEnd) * 1000) : NaN,
       }) : file;
-      const ext = uploadFile.name.split(".").pop();
-      const filePath = `${user.id}/${Date.now()}.${ext}`;
+      const outputProblem = audioUploadError(uploadFile);
+      if (outputProblem) throw new Error(outputProblem);
+      const ext = audioExtension(uploadFile.name);
+      const filePath = `${user.id}/${crypto.randomUUID()}.${ext}`;
 
       const { error: uploadError } = await supabase.storage.from("uploads").upload(filePath, uploadFile);
       if (uploadError) throw uploadError;

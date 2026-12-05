@@ -11,29 +11,31 @@ function load(file,mocks,globals={}){
  vm.runInNewContext(source,{module:mod,exports:mod.exports,require:id=>{if(!(id in mocks))throw Error(id);return mocks[id]},...globals});
  return mod.exports;
 }
+const upload=load('src/lib/rendering/upload.ts',{});
 const responses=load('src/lib/rendering/submission-response.ts',{},{AbortController,setTimeout,clearTimeout});
 function setup(reply, timeoutMs, profiles){
- const state=['caption',{name:'song.mp3'},'Song','',[],{id:'template',background_type:'dark-solid'},'clean-neon',false,false,'','pro',10000];
+ const state=['caption',{name:'song.mp3',size:500},'Song','',[],{id:'template',background_type:'dark-solid'},'clean-neon',false,false,'','pro',10000];
  if(profiles){state[10]='';state[11]=null}
  const effects=[];
  const refs=[];let index=0,refIndex=0;
  const calls={uploads:0,rows:0,requests:0,navigation:[]};
  const react={useState:initial=>{const i=index++;if(state[i]===undefined)state[i]=initial;return[state[i],value=>state[i]=value]},
   useRef:initial=>{const i=refIndex++;return refs[i]??(refs[i]={current:initial})},useEffect:fn=>effects.push(fn)};
- const supabase={auth:{getUser:async()=>({data:{user:{id:'owner'}}})},storage:{from:()=>({upload:async(_path,file)=>{calls.uploadedFile=file;calls.uploads++;return{error:null}},getPublicUrl:()=>({data:{publicUrl:'https://audio.test/song.mp3'}})})},
+ const supabase={auth:{getUser:async()=>({data:{user:{id:'owner'}}})},storage:{from:()=>({upload:async(_path,file)=>{calls.uploadedFile=file;calls.uploadedPath=_path;calls.uploads++;return{error:null}},getPublicUrl:()=>({data:{publicUrl:'https://audio.test/song.mp3'}})})},
   from:()=>({select:()=>({eq:()=>({single:async()=>{const r=profiles.shift();if(r instanceof Error)throw r;return r},order:async()=>({data:[{id:'template',plan_required:'free'}]})})}),insert:()=>({select:()=>({single:async()=>{calls.rows++;return{data:{id:'video'},error:null}}})})})};
  const jsx=(type,props)=>({type,props});
  const page=load('src/app/(dashboard)/upload/page.tsx',{
   '@/lib/rendering/clip-audio':{makeClipFile:async()=>({name:'selected-clip.wav',size:500})},
   react,'react/jsx-runtime':{jsx,jsxs:jsx},'next/navigation':{useRouter:()=>({push:url=>calls.navigation.push(url)})},
-  '@/lib/supabase/client':{createClient:()=>supabase},'@/lib/rendering/upload':{MAX_UPLOAD_BYTES:25000000,AUDIO_EXTENSIONS:['mp3']},
+  '@/lib/supabase/client':{createClient:()=>supabase},'@/lib/rendering/upload':{...upload},
   '@/lib/rendering/submission-response':{...responses,submitAndConfirm:(fetcher,request)=>responses.submitAndConfirm(fetcher,request,timeoutMs)},'@/components/NeonCaptionPreview':{NeonCaptionPreview:()=>null},
   '@/lib/rendering/neon-captions':{creditCost:()=>200,isNeonStyle:()=>true},
- },{fetch:async()=>{calls.requests++;return reply()}}).default;
+ },{crypto:require('node:crypto'),fetch:async()=>{calls.requests++;return reply()}}).default;
  function render(){index=0;refIndex=0;return page()}
- function button(tree,label){if(!tree||typeof tree!=='object')return;if(tree.type==='button'&&tree.props.children===label)return tree;
-  for(const child of [tree.props?.children].flat(Infinity)){const result=button(child,label);if(result)return result}}
- return{render,button,calls,state,loadAccount:async()=>{effects[1]();await new Promise(resolve=>setImmediate(resolve))}};
+ function find(tree,match){if(!tree||typeof tree!=='object')return;if(match(tree))return tree;
+  for(const child of [tree.props?.children].flat(Infinity)){const result=find(child,match);if(result)return result}}
+ const button=(tree,label)=>find(tree,node=>node.type==='button'&&node.props.children===label);
+ return{render,find,button,calls,state,loadAccount:async()=>{effects[1]();await new Promise(resolve=>setImmediate(resolve))}};
 }
 test('the real upload page replaces Create with Dashboard after a lost response',async()=>{
  for(const reply of [()=>{throw new TypeError('Failed to fetch')},()=>Response.json({error:'Processing failed'},{status:500})]){
@@ -111,4 +113,53 @@ test('Create uploads the selected clip instead of the original file',async()=>{
  await s.button(s.render(),'Create Video →').props.onClick();
  assert.equal(s.calls.uploadedFile?.name,'selected-clip.wav');
  assert.deepEqual(s.calls.navigation,['/dashboard']);
+});
+
+test('supported source formats submit under a normalized extension',async()=>{
+ for(const ext of ['mp3','MP4','wav','M4A']){
+  const s=setup(()=>Response.json({success:true,renderId:'r'}));
+  const file={name:'track.'+ext,size:25000000};
+  s.state[1]=file;
+  await s.button(s.render(),'Create Video →').props.onClick();
+  assert.equal(s.calls.uploadedFile,file);
+  assert.match(s.calls.uploadedPath,new RegExp('^owner/[a-f0-9-]{36}[.]'+ext.toLowerCase()+'$'));
+  assert.equal(s.calls.requests,1);
+ }
+});
+
+test('wrong format, empty files, and oversized uploads report specific fixes before posting',async()=>{
+ for(const [name,size,message] of [
+  ['wav',10,/type isn't supported/],['track.flac',100,/type isn't supported/],
+  ['track.wav',0,/file is empty/],['track.m4a',25000001,/exceeds 25 MB/]
+ ]){
+  const s=setup(()=>Response.json({success:true,renderId:'r'}));
+  s.state[1]={name,size};
+  await s.button(s.render(),'Create Video →').props.onClick();
+  assert.match(s.state[9],message);
+  assert.equal(s.calls.uploads+s.calls.rows+s.calls.requests,0);
+ }
+});
+
+test('the file picker preserves a clear rejection and can retry the same filename',()=>{
+ const s=setup(()=>Response.json({success:true,renderId:'r'}));
+ s.state[0]='upload';s.state[1]=null;
+ const select=file=>{
+  const picker=s.find(s.render(),node=>node.props?.id==='file-input');
+  const input={files:[file],value:file.name};
+  picker.props.onChange({target:input,currentTarget:input});
+  assert.equal(input.value,'');
+ };
+ select({name:'sample.wav',size:0});
+ assert.equal(s.state[1],null);
+ assert.match(s.state[9],/file is empty/);
+ const form=s.find(s.render(),node=>node.type==='form');
+ form.props.onSubmit({preventDefault(){}});
+ assert.equal(s.state[0],'upload');
+ assert.match(s.state[9],/file is empty/);
+ select({name:'sample.wav',size:8192});
+ assert.equal(s.state[1].name,'sample.wav');
+ assert.equal(s.state[9],'');
+ s.find(s.render(),node=>node.type==='form').props.onSubmit({preventDefault(){}});
+ assert.equal(s.state[0],'template');
+ assert.equal(s.calls.uploads+s.calls.rows+s.calls.requests,0);
 });
