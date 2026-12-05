@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { audioExtension, audioUploadError } from "@/lib/rendering/upload";
+import { AUDIO_FORMAT_HELP, audioExtension, audioStorageType, audioUploadError } from "@/lib/rendering/upload";
 import { submitAndConfirm, SubmissionUnconfirmedError } from "@/lib/rendering/submission-response";
 import { makeClipFile } from "@/lib/rendering/clip-audio";
 import { useRouter } from "next/navigation";
@@ -138,9 +138,13 @@ export default function UploadPage() {
       const outputProblem = audioUploadError(uploadFile);
       if (outputProblem) throw new Error(outputProblem);
       const ext = audioExtension(uploadFile.name);
+      const contentType = audioStorageType(uploadFile);
+      if (!contentType || !ext) throw new Error("Could not identify the audio format.");
       const filePath = `${user.id}/${crypto.randomUUID()}.${ext}`;
+      // Storage puts Blobs in multipart uploads, using the Blob's own media type.
+      const uploadBody = uploadFile.type === contentType ? uploadFile : uploadFile.slice(0, uploadFile.size, contentType);
 
-      const { error: uploadError } = await supabase.storage.from("uploads").upload(filePath, uploadFile);
+      const { error: uploadError } = await supabase.storage.from("uploads").upload(filePath, uploadBody, { contentType });
       if (uploadError) throw uploadError;
 
       const { data: urlData } = supabase.storage.from("uploads").getPublicUrl(filePath);
@@ -265,7 +269,7 @@ export default function UploadPage() {
                     <p style={{ color: "#c8102e", fontSize: "0.9rem" }}>{file.name}</p>
                   ) : (
                     <>
-                      <p style={{ color: "rgba(245,240,235,0.4)", marginBottom: "0.5rem", fontSize: "0.9rem" }}>Choose an MP3, MP4, WAV, or M4A (up to 25 MB)</p>
+                      <p style={{ color: "rgba(245,240,235,0.4)", marginBottom: "0.5rem", fontSize: "0.9rem" }}>Choose {AUDIO_FORMAT_HELP} (up to 25 MB)</p>
                       <p style={{ color: "rgba(245,240,235,0.2)", fontSize: "0.75rem", letterSpacing: "0.1em", textTransform: "uppercase" }}>or click to browse</p>
                     </>
                   )}
