@@ -277,7 +277,7 @@ export default function DashboardPage() {
             backdropFilter: "blur(8px)",
           }}>
             <p style={{ fontSize: "0.7rem", letterSpacing: "0.3em", textTransform: "uppercase", color: "#c8102e", marginBottom: "1rem" }}>No Videos Yet</p>
-            <p style={{ color: "rgba(245,240,235,0.35)", marginBottom: "2.5rem", fontSize: "1rem" }}>Upload your first song and get a 4K lyric video in minutes.</p>
+            <p style={{ color: "rgba(245,240,235,0.35)", marginBottom: "2.5rem", fontSize: "1rem" }}>Upload your first song and make a vertical lyric video in minutes.</p>
             <Link href="/upload" style={{ padding: "1rem 2.5rem", background: "#8b0014", color: "#f5f0eb", textDecoration: "none", fontSize: "0.8rem", letterSpacing: "0.15em", textTransform: "uppercase", border: "1px solid rgba(200,16,46,0.6)", display: "inline-block" }}>Upload Your First Song</Link>
           </div>
         ) : (

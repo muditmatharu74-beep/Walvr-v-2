@@ -126,7 +126,7 @@ export default function SettingsPage() {
       id: "business",
       name: "Business",
       monthlyPrice: 49.99,
-      features: ["8,000 credits/month", "22 videos at 350 credits each", "No watermark", "4K export", "All templates", "Priority support", "New templates monthly"],
+      features: ["8,000 credits/month", "22 videos at 350 credits each", "No watermark", "Vertical MP4 export", "All templates", "Priority support", "New templates monthly"],
       cta: "Get Business",
     },
   ];

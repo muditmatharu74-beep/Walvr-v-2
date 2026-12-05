@@ -72,7 +72,7 @@ function getRecommendation(answers: Record<string, string>): Recommendation {
   let tip = "";
   if (size === "emerging" && frequency === "low") tip = "Start with 3 videos a week minimum. Consistency matters more than perfection at your stage.";
   else if (size === "growing") tip = "You've got the audience — now feed the algorithm. Daily posting will accelerate your growth significantly.";
-  else if (size === "established") tip = "At your level quality and consistency both matter. Use 4K export and premium templates to match your brand.";
+  else if (size === "established") tip = "At your level quality and consistency both matter. Use consistent caption styles and backgrounds to match your brand.";
   else tip = "Upload your song and let Walvr handle the content. Focus on the music.";
 
   return { plan, templates, pacing, tip };
@@ -95,7 +95,7 @@ const PLANS = [
     id: "business",
     name: "Business",
     monthlyPrice: 49.99,
-    features: ["8,000 credits/month", "22 videos at 350 credits each", "No watermark", "4K export", "All templates", "New templates monthly"],
+    features: ["8,000 credits/month", "22 videos at 350 credits each", "No watermark", "Vertical MP4 export", "All templates", "New templates monthly"],
   },
 ];
 
