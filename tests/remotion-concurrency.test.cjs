@@ -29,6 +29,23 @@ test('real Remotion submission keeps full songs below the 200-function provider 
     if(songDuration===190.1) assert.equal(args.framesPerLambda,29);
   }
 });
+test('new Dark Lyrics renders serve the dashboard link as an MP4 attachment', async () => {
+  const calls = [];
+  const renderer = load('src/lib/rendering/remotion.ts', {
+    './timing': timing, './neon-background': backgrounds,
+    '@remotion/lambda/client': {
+      renderMediaOnLambda: async args => { calls.push(args); return {renderId: 'job', bucketName: 'bucket'}; },
+    },
+  });
+  const props = {songDuration: 5, captions: [], beats: [], audioUrl: 'https://audio.test/song.mp3'};
+  await renderer.startDarkLyricsRender(props);
+  await renderer.startDarkLyricsRender(props);
+  assert.equal(calls[0].downloadBehavior.type, 'download');
+  assert.equal(calls[0].downloadBehavior.fileName, 'walvr-video.mp4');
+  assert.match(calls[0].outName, /^dark-lyrics-[a-f0-9-]+\.mp4$/);
+  assert.notEqual(calls[0].outName, calls[1].outName);
+});
+
 test('configured account cap reduces concurrency and invalid caps stop before submission', async () => {
   const calls=[];
   const mocks={'./timing':timing,'./neon-background':backgrounds,'@remotion/lambda/client':{renderMediaOnLambda:async args=>{calls.push(args);return {renderId:'job',bucketName:'bucket'}}}};

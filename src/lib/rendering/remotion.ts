@@ -36,6 +36,9 @@ export async function startDarkLyricsRender(inputProps: DarkLyricsProps) {
     // Bound decoded 4K footage memory instead of sizing the cache from host RAM.
     ...(backgroundVideo ? {offthreadVideoCacheSizeInBytes: 256 * 1024 * 1024, offthreadVideoThreads: 1} : {}),
     outName: `dark-lyrics-${crypto.randomUUID()}.mp4`,
+    // The dashboard links directly to S3. Set the attachment at the source
+    // rather than relying on an HTML download attribute across origins.
+    downloadBehavior: { type: "download", fileName: "walvr-video.mp4" },
     timeoutInMilliseconds: 120000,
   });
   if (!result.renderId || !result.bucketName) throw new Error("Incomplete Remotion render response");
