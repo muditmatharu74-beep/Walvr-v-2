@@ -46,6 +46,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
+  const [profileError, setProfileError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [billingError, setBillingError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
@@ -61,13 +62,23 @@ export default function SettingsPage() {
       const currentUser = result.data.user;
       if (!currentUser) { router.push("/login"); return; }
       setUser(currentUser);
-      const profileResult = await supabase.from("profiles").select("*").eq("id", currentUser.id).single();
-      setProfile(profileResult.data);
+      try {
+        const { data, error } = await supabase.from("profiles").select("plan, credits, stripe_subscription_id").eq("id", currentUser.id).single();
+        if (error || !data?.plan) throw error ?? new Error("Profile plan unavailable");
+        setProfile(data);
+      } catch {
+        setProfileError(true);
+      }
     }
     load();
   }, []);
 
+  const plan = profile?.plan;
+  const hasSubscription = Boolean(profile && (profile.stripe_subscription_id || (plan && plan !== "free")));
+  const canStartPlanCheckout = plan === "free" && !hasSubscription;
+
   async function handleUpgrade(planId: string) {
+    if (!canStartPlanCheckout || loading) return;
     setLoading(true);
     setBillingError("");
     try {
@@ -104,8 +115,6 @@ export default function SettingsPage() {
       setQuizDone(true);
     }
   }
-
-  const plan = profile?.plan ?? "free";
 
   const plans = [
     {
@@ -169,11 +178,15 @@ export default function SettingsPage() {
         <div style={{ marginBottom: "4rem" }}>
           <p style={{ fontSize: "0.7rem", letterSpacing: "0.3em", textTransform: "uppercase", color: "#c8102e", marginBottom: "0.75rem" }}>Account</p>
           <h1 style={{ fontSize: "clamp(2rem, 4vw, 3rem)", fontWeight: "700", color: "#f5f0eb", letterSpacing: "-0.02em", lineHeight: "1.1" }}>Settings</h1>
-          <p style={{ color: "rgba(245,240,235,0.35)", fontSize: "0.9rem", marginTop: "0.5rem" }}>{user?.email} · {plan} plan</p>
+          <p style={{ color: "rgba(245,240,235,0.35)", fontSize: "0.9rem", marginTop: "0.5rem" }}>{user?.email} · {plan ? `${plan} plan` : "Plan not loaded"}</p>
         </div>
 
         {/* Quiz or Pricing */}
-        {plan === "free" && !quizDone ? (
+        {!profile ? (
+          <p role={profileError ? "alert" : "status"}>
+            {profileError ? "Couldn’t load your plan. Refresh Settings to try again." : "Loading your plan…"}
+          </p>
+        ) : canStartPlanCheckout && !quizDone ? (
           <div style={{ marginBottom: "4rem" }}>
             <div style={{ marginBottom: "2rem" }}>
               <p style={{ fontSize: "0.7rem", letterSpacing: "0.3em", textTransform: "uppercase", color: "#c8102e", marginBottom: "0.75rem" }}>
@@ -243,14 +256,19 @@ export default function SettingsPage() {
               </div>
             )}
 
-            <p style={{ color: "rgba(245,240,235,0.4)", fontSize: "0.8rem", marginBottom: "2.5rem" }}>Monthly subscription. Confirm the recurring price at checkout.</p>
+            <p style={{ color: "rgba(245,240,235,0.6)", fontSize: "0.8rem", marginBottom: "2.5rem" }}>
+              {hasSubscription
+                ? "You already have a subscription. Switching plans isn’t available here yet."
+                : "Monthly subscription. Confirm the recurring price at checkout."}
+            </p>
 
             {/* Plans */}
             {billingError && <p role="alert" style={{ color: "#fca5a5", marginBottom: "1rem" }}>{billingError}</p>}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: "1px", background: "rgba(200,16,46,0.08)", marginBottom: "4rem" }}>
               {plans.map((p) => {
                 const isCurrent = plan === p.id;
-                const isRecommended = recommendedPlan === p.id;
+                const isRecommended = canStartPlanCheckout && recommendedPlan === p.id;
+                const disabled = isCurrent || !canStartPlanCheckout || loading;
                 const price = p.monthlyPrice;
                 const period = "/month";
 
@@ -290,8 +308,8 @@ export default function SettingsPage() {
                     </ul>
 
                     <button
-                      onClick={() => !isCurrent && handleUpgrade(p.id)}
-                      disabled={isCurrent || loading}
+                      onClick={() => !disabled && handleUpgrade(p.id)}
+                      disabled={disabled}
                       style={{
                         width: "100%",
                         padding: "0.9rem",
@@ -301,12 +319,12 @@ export default function SettingsPage() {
                         fontSize: "0.75rem",
                         letterSpacing: "0.2em",
                         textTransform: "uppercase",
-                        cursor: isCurrent ? "default" : "pointer",
+                        cursor: disabled ? "default" : "pointer",
                         transition: "all 0.2s",
                         fontFamily: "'Georgia', serif",
                       }}
                     >
-                      {isCurrent ? "Current Plan" : loading ? "Loading..." : p.cta}
+                      {isCurrent ? "Current Plan" : !canStartPlanCheckout ? "Switch unavailable" : loading ? "Loading..." : p.cta}
                     </button>
                   </div>
                 );
