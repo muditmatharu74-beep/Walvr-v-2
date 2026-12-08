@@ -66,3 +66,12 @@ do not add a browser policy just to remove that informational message.
 References:
 https://supabase.com/docs/guides/database/functions
 https://supabase.com/docs/guides/auth/password-security
+
+## Password reset verification
+
+For each approved app origin, verify the exact `/auth/reset-password`
+redirect in Supabase Auth. Request recovery from that origin and open the email
+in the same browser, because the browser stores the PKCE verifier there.
+Confirm that the email lands on that same origin, the new password works,
+and an expired or cross-browser link cannot reset the account. A request
+screen or an automated test is not proof that the provider delivered email.
