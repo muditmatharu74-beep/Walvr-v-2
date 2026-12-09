@@ -135,6 +135,7 @@ export default function SignupPage() {
                 <p role="status">
                   If you receive a confirmation email, open the link in this browser.
                 </p>
+                <Link className="underline" href="/auth/confirmation-help">Missing or expired link?</Link>
                 <p>
                   Already have an account?{" "}
                   <Link className="underline" href="/login">Sign in</Link>
