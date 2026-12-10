@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -12,14 +12,32 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const signingIn = useRef(false);
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
+    if (signingIn.current) return;
+    signingIn.current = true;
     setLoading(true);
     setError("");
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) { setError(error.message); setLoading(false); return; }
-    router.push("/dashboard");
+    let redirecting = false;
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error || !data?.session) {
+        setError("Couldn't sign in. Check your email and password, or use one of the recovery links below.");
+        return;
+      }
+      router.push("/dashboard");
+      redirecting = true;
+    } catch {
+      setError("Couldn't connect to sign in. Please try again.");
+    } finally {
+      if (!redirecting) {
+        signingIn.current = false;
+        setLoading(false);
+      }
+    }
   }
 
   return (
@@ -98,7 +116,7 @@ export default function LoginPage() {
             </div>
 
             {error && (
-              <p style={{ color: "#c8102e", fontSize: "0.8rem", letterSpacing: "0.05em" }}>{error}</p>
+              <p role="alert" style={{ color: "#ff8b9e", fontSize: "0.8rem", letterSpacing: "0.05em" }}>{error}</p>
             )}
 
             <button
@@ -112,6 +130,7 @@ export default function LoginPage() {
 
           <div style={{ marginTop: "2rem", display: "flex", flexDirection: "column", gap: "0.75rem", alignItems: "center" }}>
               <Link href="/forgot-password" style={{ fontSize: "0.8rem", color: "rgba(245,240,235,0.3)", textDecoration: "none" }}>Forgot your password?</Link>
+              <Link href="/auth/confirmation-help" style={{ fontSize: "0.8rem", color: "rgba(245,240,235,0.75)", textDecoration: "underline" }}>Missing your confirmation email?</Link>
               <p style={{ fontSize: "0.8rem", color: "rgba(245,240,235,0.3)", margin: 0 }}>
                 Don't have an account?{" "}
                 <Link href="/signup" style={{ color: "#c8102e", textDecoration: "none" }}>Create one free</Link>
