@@ -24,3 +24,10 @@ export function checkoutOrigin(request: Request): string {
   }
   return url.origin;
 }
+
+// Preview checkout must never open a live payment session, even if a
+// production Stripe key is accidentally assigned to the preview deployment.
+export function previewCheckoutIsSafe(): boolean {
+  return process.env.VERCEL_ENV !== "preview" ||
+    /^(sk|rk)_test_[a-z0-9]+$/i.test(process.env.STRIPE_SECRET_KEY ?? "");
+}

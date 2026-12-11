@@ -17,6 +17,7 @@ function load(file, env, mocks = {}) {
 }
 
 async function submit(kind, env, authenticated = true, body = {priceId: 'configured', returnUrl: 'https://attacker.example'}, origin = 'https://attacker.example', amount = 4999, billing = {}) {
+  if (env.VERCEL_ENV === "preview") env = {STRIPE_SECRET_KEY: "sk_test_fixture", ...env};
   const calls = [];
   const lookups = [];
   const stripe = {subscriptions: {list: async args => {
@@ -161,5 +162,19 @@ test('top-up-only customers can subscribe, but unclear Stripe status fails close
     const blocked = await tryBusiness({profile, ...flags});
     assert.ok([500, 503].includes(blocked.response.status));
     assert.equal(blocked.calls.length, 0);
+  }
+});
+
+test('a preview refuses to contact Stripe when a live or unknown key is configured', async () => {
+  for (const kind of ['checkout', 'topup']) {
+    for (const key of ['sk_live_fixture', 'rk_live_fixture', 'wrong', undefined]) {
+      const result = await submit(kind, {...businessPreview, STRIPE_SECRET_KEY: key}, true,
+        kind === 'checkout' ? {planId: 'business'} : {priceId: 'configured'},
+        'https://walvr-reviewed.vercel.app', 4999, {profile: {stripe_customer_id: 'cus_existing'}});
+      assert.equal(result.response.status, 503);
+      assert.match((await result.response.json()).error, /No payment was started/);
+      assert.equal(result.calls.length, 0);
+      assert.equal(result.lookups.length, 0);
+    }
   }
 });

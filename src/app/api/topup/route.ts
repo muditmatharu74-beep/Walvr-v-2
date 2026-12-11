@@ -1,5 +1,5 @@
 import { topupCredits } from "@/lib/billing/prices";
-import { checkoutOrigin } from "@/lib/billing/checkout-origin";
+import { checkoutOrigin, previewCheckoutIsSafe } from "@/lib/billing/checkout-origin";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
@@ -19,6 +19,10 @@ export async function POST(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Not logged in" }, { status: 401 });
+    }
+
+    if (!previewCheckoutIsSafe()) {
+      return NextResponse.json({ error: "Payments are unavailable on this preview. No payment was started." }, { status: 503 });
     }
 
     const { data: profile, error: profileError } = await supabase
