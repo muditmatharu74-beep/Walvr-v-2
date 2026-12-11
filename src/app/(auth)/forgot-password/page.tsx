@@ -12,15 +12,23 @@ export default function ForgotPasswordPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || sent || !email.trim()) return;
     setLoading(true);
     setError("");
-    const supabase = createClient();
-   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-   redirectTo: `https://walvr-v-2-git-main-muditmatharu74-7176s-projects.vercel.app/auth/reset-password`,
-});
-    if (error) { setError(error.message); setLoading(false); return; }
-    setSent(true);
-    setLoading(false);
+    try {
+      const supabase = createClient();
+      // Browser auth stores the PKCE verifier on this origin.
+      await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: new URL("/auth/reset-password", window.location.origin).href,
+      });
+      // Keep provider responses neutral: account status and mail delivery are
+      // not facts the requester should be able to infer from this screen.
+      setSent(true);
+    } catch {
+      setError("Couldn’t request a reset link right now. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -73,8 +81,10 @@ export default function ForgotPasswordPage() {
 
               <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
                 <div>
-                  <label style={{ fontSize: "0.65rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,240,235,0.35)", display: "block", marginBottom: "0.6rem" }}>Email</label>
+                  <label htmlFor="reset-email" style={{ fontSize: "0.65rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,240,235,0.35)", display: "block", marginBottom: "0.6rem" }}>Email</label>
                   <input
+                    id="reset-email"
+                    autoComplete="email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -84,7 +94,7 @@ export default function ForgotPasswordPage() {
                   />
                 </div>
 
-                {error && <p style={{ color: "#c8102e", fontSize: "0.8rem" }}>{error}</p>}
+                {error && <p role="alert" style={{ color: "#c8102e", fontSize: "0.8rem" }}>{error}</p>}
 
                 <button type="submit" disabled={loading} style={{ padding: "1rem", background: "#8b0014", color: "#f5f0eb", border: "1px solid rgba(200,16,46,0.6)", fontSize: "0.8rem", letterSpacing: "0.2em", textTransform: "uppercase", cursor: loading ? "not-allowed" : "pointer", opacity: loading ? 0.6 : 1, fontFamily: "'Georgia', serif" }}>
                   {loading ? "Sending..." : "Send Reset Link →"}
@@ -99,9 +109,9 @@ export default function ForgotPasswordPage() {
           ) : (
             <div style={{ textAlign: "center" }}>
               <p style={{ fontSize: "0.7rem", letterSpacing: "0.3em", textTransform: "uppercase", color: "#c8102e", marginBottom: "1rem" }}>Check Your Email</p>
-              <h1 style={{ fontSize: "2.5rem", fontWeight: "700", color: "#f5f0eb", letterSpacing: "-0.02em", lineHeight: "1.1", marginBottom: "1.5rem" }}>Reset link sent.</h1>
+              <h1 style={{ fontSize: "2.5rem", fontWeight: "700", color: "#f5f0eb", letterSpacing: "-0.02em", lineHeight: "1.1", marginBottom: "1.5rem" }}>Check your inbox.</h1>
               <p style={{ color: "rgba(245,240,235,0.4)", fontSize: "0.9rem", lineHeight: "1.6", marginBottom: "2.5rem" }}>
-                We sent a password reset link to <span style={{ color: "#f5f0eb" }}>{email}</span>. Check your inbox and follow the link to reset your password.
+                If a reset email arrives, open the link in this same browser. Check your spam folder if you don’t see it.
               </p>
               <Link href="/login" style={{ display: "inline-block", padding: "1rem 2.5rem", background: "#8b0014", color: "#f5f0eb", textDecoration: "none", fontSize: "0.8rem", letterSpacing: "0.2em", textTransform: "uppercase", border: "1px solid rgba(200,16,46,0.6)" }}>
                 Back to Sign In

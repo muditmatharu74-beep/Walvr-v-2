@@ -10,7 +10,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "W∆LVR — Turn Your Music Into Content",
   description:
-    "Upload your song and get a 4K video ready to post on Reels, TikTok, and YouTube. Automatically.",
+    "Upload your song and get a vertical lyric video ready to post on Reels, TikTok, and YouTube. Automatically.",
 };
 
 export default function RootLayout({

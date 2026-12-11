@@ -12,6 +12,7 @@ function load(file, mocks = {}) {
 process.env.STRIPE_TOPUP_500_PRICE_ID='price_500';
 process.env.STRIPE_STARTER_PRICE_ID='price_starter';
 const prices=load('src/lib/billing/prices.ts');
+const invoices=load('src/lib/billing/paid-invoice.ts', {'./prices': prices});
 const request=()=>new Request('https://test/api/webhook/stripe',{method:'POST',body:'signed',headers:{'stripe-signature':'test'}});
 function setup({ type='checkout.session.completed', paid=true, quantity=1, price='price_500', receipt=false, dbError=false, signatureError=false }={}) {
   const writes=[];
@@ -19,7 +20,7 @@ function setup({ type='checkout.session.completed', paid=true, quantity=1, price
   const event={id:'evt_1',created:100,type,data:{object:session}};
   const db={from(){const q={select(){return q},eq(){return q},maybeSingle:async()=>({data:receipt?{event_id:'evt_1'}:null,error:null})};return q},async rpc(name,args){writes.push({name,args});return {error:dbError?new Error('database unavailable'):null}}};
   const stripe={webhooks:{constructEvent(){if(signatureError)throw Error('bad signature');return event}},checkout:{sessions:{retrieve:async()=>session,listLineItems:async()=>({data:[{price:{id:price},quantity}],has_more:false})}}};
-  const mocks={'stripe':class{constructor(){return stripe}},'@supabase/supabase-js':{createClient:()=>db},'@/lib/billing/prices':prices,'next/server':{NextResponse:{json:(body,init)=>Response.json(body,init)}}};
+  const mocks={'stripe':class{constructor(){return stripe}},'@supabase/supabase-js':{createClient:()=>db},'@/lib/billing/prices':prices,'@/lib/billing/paid-invoice':invoices,'next/server':{NextResponse:{json:(body,init)=>Response.json(body,init)}}};
   return {route:load('src/app/api/webhook/stripe/route.ts',mocks),writes,mocks};
 }
 test('configured Stripe price determines topup, ignoring attacker credit metadata',async()=>{
@@ -47,4 +48,56 @@ test('price allowlist rejects empty, missing and unrecognized prices',()=>{
 test('unsigned Creatomate callbacks cannot forge refunds or successful renders',async()=>{
   const s=setup();const route=load('src/app/api/webhook/creatomate/route.ts',s.mocks);
   assert.equal((await route.POST()).status,410);assert.equal(s.writes.length,0);
+});
+
+test('a duplicate configured subscription price cannot determine an entitlement', () => {
+  process.env.STRIPE_BUSINESS_PRICE_ID = 'price_starter';
+  try {
+    assert.equal(prices.subscriptionPlan('price_starter'), undefined);
+  } finally {
+    delete process.env.STRIPE_BUSINESS_PRICE_ID;
+  }
+});
+
+test('a checkout return only applies an owned, completed and paid subscription invoice', async () => {
+  const sessionId = 'cs_test_abc123';
+  const invoice = {
+    id: 'in_1', paid: true, billing_reason: 'subscription_create', subscription: 'sub_1',
+    customer: 'cus_1', created: 100, lines: {data: [{type: 'subscription', proration: false,
+      quantity: 1, price: {id: 'price_starter'}, period: {start: 100}}]},
+  };
+  for (const [owner, paymentStatus, status, expected] of [
+    ['user_1', 'paid', 'complete', 200],
+    ['user_2', 'paid', 'complete', 404],
+    ['user_1', 'unpaid', 'complete', 202],
+    ['user_1', 'paid', 'open', 202],
+  ]) {
+    const writes = [];
+    const session = {id: sessionId, status, mode: 'subscription', payment_status: paymentStatus,
+      metadata: {user_id: owner}, invoice: invoice.id, customer: invoice.customer, subscription: invoice.subscription};
+    const stripe = {checkout: {sessions: {retrieve: async () => session}},
+      invoices: {retrieve: async () => invoice},
+      subscriptions: {retrieve: async () => ({id: 'sub_1', status: 'active',
+        metadata: {user_id: 'user_1'}, current_period_start: 100})}};
+    const mock = setup().mocks;
+    mock.stripe = class { constructor() { return stripe; } };
+    mock['@/lib/supabase/server'] = {createClient: async () => ({
+      auth: {getUser: async () => ({data: {user: {id: 'user_1'}}})},
+    })};
+    mock['@supabase/supabase-js'] = {createClient: () => ({
+      rpc: async (name, args) => { writes.push({name, args}); return {error: null}; },
+    })};
+    const route = load('src/app/api/checkout/confirm/route.ts', mock);
+    const response = await route.POST(new Request('https://test/api/checkout/confirm', {
+      method: 'POST', body: JSON.stringify({sessionId}),
+    }));
+    assert.equal(response.status, expected);
+    assert.equal(writes.length, expected === 200 ? 1 : 0);
+    if (writes.length) {
+      assert.equal(writes[0].name, 'apply_stripe_credit_event');
+      assert.equal(writes[0].args.p_key, 'invoice:in_1');
+      assert.equal(writes[0].args.p_plan, 'starter');
+      assert.equal(writes[0].args.p_amount, 1500);
+    }
+  }
 });

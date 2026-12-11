@@ -1,11 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
+import { paidInvoiceGrant, stripeId } from "@/lib/billing/paid-invoice";
 import { subscriptionPlan, topupCredits } from "@/lib/billing/prices";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: "2024-06-20" });
 const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
-const idOf = (value: string | { id: string } | null) => typeof value === "string" ? value : value?.id;
+
 
 export async function POST(request: Request) {
   let event: Stripe.Event;
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
       case "checkout.session.completed":
       case "checkout.session.async_payment_succeeded": {
         const session = await stripe.checkout.sessions.retrieve((event.data.object as Stripe.Checkout.Session).id);
-        const customer = idOf(session.customer);
+        const customer = stripeId(session.customer);
         if (!customer || !session.metadata?.user_id) throw new Error("Checkout identity missing");
         if (session.mode === "payment") {
           if (session.payment_status !== "paid") break;
@@ -56,23 +57,8 @@ export async function POST(request: Request) {
         break;
       }
       case "invoice.payment_succeeded": {
-        const invoice = event.data.object as Stripe.Invoice;
-        if (!invoice.paid || !["subscription_create", "subscription_cycle"].includes(invoice.billing_reason ?? "")) break;
-        const subscriptionId = idOf(invoice.subscription);
-        const customer = idOf(invoice.customer);
-        if (!subscriptionId || !customer) throw new Error("Invoice subscription missing");
-        const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-        // Do not revive a canceled subscription or refill from an older billing period.
-        if (!["active", "trialing"].includes(subscription.status)) break;
-        const lines = invoice.lines.data.filter(line => line.type === "subscription" && !line.proration);
-        if (invoice.lines.has_more || lines.length !== 1) throw new Error("Ambiguous subscription invoice");
-        const line = lines[0];
-        const entitlement = subscriptionPlan(line.price?.id);
-        if (!entitlement || line.quantity !== 1) throw new Error("Unknown subscription price");
-        if (line.period.start < subscription.current_period_start) break;
-        await apply({ key: `invoice:${invoice.id}`, customer, userId: subscription.metadata.user_id,
-          action: "renew", amount: entitlement.credits, plan: entitlement.plan,
-          subscription: subscription.id, period: line.period.start });
+        const grant = await paidInvoiceGrant(stripe, event.data.object as Stripe.Invoice);
+        if (grant) await apply({ ...grant, action: "renew" });
         break;
       }
       case "customer.subscription.created":
@@ -80,7 +66,7 @@ export async function POST(request: Request) {
       case "customer.subscription.deleted": {
         // Retrieve current state because Stripe may deliver events out of order.
         const subscription = await stripe.subscriptions.retrieve((event.data.object as Stripe.Subscription).id);
-        const customer = idOf(subscription.customer);
+        const customer = stripeId(subscription.customer);
         if (!customer) throw new Error("Subscription customer missing");
         const active = ["active", "trialing"].includes(subscription.status);
         const entitlement = subscriptionPlan(subscription.items.data[0]?.price.id);
